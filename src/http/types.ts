@@ -1,4 +1,6 @@
 import type { SavedRequest } from '../projects/types';
+/** Whether API and token requests accept invalid TLS certificates. */
+export type CertificatePolicy = 'verify' | 'ignoreLocalhost' | 'ignoreAll';
 export interface ExecutionScope {
   handle: string;
   environment: string | null;

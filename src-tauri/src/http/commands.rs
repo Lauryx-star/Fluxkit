@@ -1,4 +1,5 @@
 use super::{
+    certificates::{clients, Clients},
     model::{ExecutionInput, ExecutionResult, Outcome},
     prepare, tokens,
     transfer::{self, Download},
@@ -9,7 +10,6 @@ use crate::projects::{
     environments::{OsValues, ScopedValues},
     model::validate_id,
 };
-use reqwest::Client;
 use std::{
     collections::HashMap,
     path::PathBuf,
@@ -31,7 +31,7 @@ struct Slot {
 #[derive(Default)]
 pub struct HttpState {
     slots: Arc<Mutex<HashMap<String, Slot>>>,
-    client: Arc<Mutex<Option<Client>>>,
+    clients: Arc<Mutex<Option<Clients>>>,
     staged: Arc<Mutex<HashMap<String, PathBuf>>>,
     closing: AtomicBool,
     tokens: tokens::Manager,
@@ -103,28 +103,6 @@ impl HttpState {
             app.exit(code);
         });
     }
-}
-fn client(state: &Mutex<Option<Client>>) -> Result<Client, String> {
-    let mut client = state
-        .lock()
-        .map_err(|_| "HTTP client state is unavailable.")?;
-    if client.is_none() {
-        *client = Some(
-            Client::builder()
-                .redirect(reqwest::redirect::Policy::none())
-                .retry(reqwest::retry::never())
-                .no_proxy()
-                .referer(false)
-                .pool_max_idle_per_host(2)
-                .pool_idle_timeout(Duration::from_secs(30))
-                .build()
-                .map_err(|_| "Could not initialize the system TLS and HTTP client.")?,
-        );
-    }
-    client
-        .as_ref()
-        .cloned()
-        .ok_or("HTTP client is unavailable.".into())
 }
 struct Guard {
     id: String,
@@ -255,18 +233,18 @@ async fn execute(
             .inner()
             .clone()
     };
-    let settings = app
+    let local = app
         .path()
         .app_data_dir()
-        .map_err(|_| "Could not locate local settings.")?
-        .join("environment-selection");
+        .map_err(|_| "Could not locate local settings.")?;
+    let settings = local.join("environment-selection");
     let timeout = input.timeout_ms;
     let save = input.save_response;
     let handle = input.scope.as_ref().map(|scope| scope.handle.clone());
-    let client_state = state.client.clone();
+    let client_state = state.clients.clone();
     let token = cancel.clone();
     let preparation = run(projects, move |store| {
-        let client = client(&client_state)?;
+        let clients = clients(&client_state, &local)?;
         let mut values = ScopedValues::for_root(OsValues, None)?;
         let prepared = if let Some(handle) = handle {
             store.with_environment(&handle, |root, project| {
@@ -276,19 +254,25 @@ async fn execute(
                     Some(root),
                     project,
                     &settings,
-                    &client,
+                    &clients.verified,
                     &values,
                     &token,
                 )
             })?
         } else {
             prepare::prepare(
-                &input, None, "session", &settings, &client, &OsValues, &token,
+                &input,
+                None,
+                "session",
+                &settings,
+                &clients.verified,
+                &OsValues,
+                &token,
             )?
         };
-        Ok((client, prepared, values))
+        Ok((clients, prepared, values))
     });
-    let (client, mut prepared, values) = tokio::select! { biased;
+    let (clients, mut prepared, values) = tokio::select! { biased;
         _ = cancel.cancelled() => return Ok(ExecutionResult::failure(Outcome::Cancelled, "Cancelled before dispatch. No HTTP request was sent.")),
         result = preparation => match result {
             Ok(prepared) => prepared,
@@ -338,7 +322,7 @@ async fn execute(
             .tokens
             .ensure(
                 &plan,
-                &client,
+                &clients,
                 Arc::new(values),
                 false,
                 &cancel,
@@ -363,8 +347,9 @@ async fn execute(
             }
         }
     }
+    let client = clients.for_url(prepared.request.url());
     let mut result = transfer::execute(
-        &client,
+        client,
         prepared,
         Duration::from_millis(timeout),
         &cancel,
@@ -407,12 +392,12 @@ pub async fn authentication_action(
         _ = cancel.cancelled() => return Err(tokens::CANCELLED.into()),
         result = crate::server::values::prepare(&app, &projects, &scope_handle) => result?,
     };
-    let settings = app
+    let local = app
         .path()
         .app_data_dir()
-        .map_err(|_| "Could not locate local settings.")?
-        .join("environment-selection");
-    let client_state = state.client.clone();
+        .map_err(|_| "Could not locate local settings.")?;
+    let settings = local.join("environment-selection");
+    let client_state = state.clients.clone();
     let preparation = run(&projects, move |store| {
         let scope = input
             .scope
@@ -424,9 +409,9 @@ pub async fn authentication_action(
                 crate::server::values::adapter(&value_state, root)?,
             ))
         })?;
-        Ok((client(&client_state)?, plan, Arc::new(values)))
+        Ok((clients(&client_state, &local)?, plan, Arc::new(values)))
     });
-    let (client, plan, values) = tokio::select! { biased;
+    let (clients, plan, values) = tokio::select! { biased;
         _ = cancel.cancelled() => return Err(tokens::CANCELLED.into()),
         result = preparation => result?,
     };
@@ -438,7 +423,7 @@ pub async fn authentication_action(
             TokenAction::Renew => {
                 state
                     .tokens
-                    .ensure(&plan, &client, values.clone(), true, &cancel, timeout)
+                    .ensure(&plan, &clients, values.clone(), true, &cancel, timeout)
                     .await?;
                 state.tokens.status(&plan, values.clone()).await
             }
@@ -470,7 +455,7 @@ async fn inspect(
     input: ExecutionInput,
     token_only: bool,
     cancel: CancellationToken,
-) -> Result<(Client, Inspection), String> {
+) -> Result<(Clients, Inspection), String> {
     let value_state = if let Some(scope) = &input.scope {
         tokio::select! { biased;
             _ = cancel.cancelled() => return Err("Inspection cancelled.".into()),
@@ -481,14 +466,14 @@ async fn inspect(
             .inner()
             .clone()
     };
-    let settings = app
+    let local = app
         .path()
         .app_data_dir()
-        .map_err(|_| "Could not locate local settings.")?
-        .join("environment-selection");
-    let client_state = state.client.clone();
+        .map_err(|_| "Could not locate local settings.")?;
+    let settings = local.join("environment-selection");
+    let client_state = state.clients.clone();
     let preparation = run(projects, move |store| {
-        let client = client(&client_state)?;
+        let clients = clients(&client_state, &local)?;
         let build = |root: Option<&std::path::Path>, project: &str| {
             if token_only {
                 let root = root.ok_or("Open a project before testing token authentication.")?;
@@ -502,7 +487,7 @@ async fn inspect(
                     root,
                     project,
                     &settings,
-                    &client,
+                    &clients.verified,
                     &if let Some(root) = root {
                         crate::server::values::adapter(&value_state, root)?
                     } else {
@@ -518,7 +503,7 @@ async fn inspect(
         } else {
             build(None, "session")?
         };
-        Ok((client, result))
+        Ok((clients, result))
     });
     preparation.await
 }
@@ -578,13 +563,13 @@ pub async fn test_authentication(
         );
     }
     let preparation = inspect(&app, &projects, &state, input, token_only, cancel.clone());
-    let (client, inspection) = tokio::select! { biased;
+    let (clients, inspection) = tokio::select! { biased;
         _ = cancel.cancelled() => return Err("Authentication test cancelled.".into()),
         result = preparation => result?,
     };
     match inspection {
         Inspection::Token(plan, values) => {
-            tokens::test(*plan, client, Arc::new(values), cancel, timeout).await?;
+            tokens::test(*plan, clients, Arc::new(values), cancel, timeout).await?;
             Ok(AuthenticationTestResult { success: true, status: None,
                 message: "Login succeeded and a usable token was extracted. The test token was discarded; settings and stored tokens were not changed.".into() })
         }
@@ -594,7 +579,8 @@ pub async fn test_authentication(
                     "Test OAuth2 or Custom Login using its configured login endpoint.".into(),
                 );
             }
-            let result = transfer::execute(&client, *prepared, timeout, &cancel, None).await;
+            let client = clients.for_url(prepared.request.url());
+            let result = transfer::execute(client, *prepared, timeout, &cancel, None).await;
             let success = result.outcome == Outcome::Response
                 && result
                     .status

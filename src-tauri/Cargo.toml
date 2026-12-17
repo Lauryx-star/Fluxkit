@@ -31,3 +31,7 @@ tokio-util = { version = "0.7", features = ["io", "rt"] }
 aes-gcm = { version = "=0.10.3", features = ["zeroize"] }
 argon2 = { version = "=0.5.3", features = ["zeroize"] }
 zeroize = { version = "1.8", features = ["derive"] }
+
+[dev-dependencies]
+native-tls = "0.2"
+rcgen = { version = "0.14", default-features = false, features = ["pem", "ring"] }

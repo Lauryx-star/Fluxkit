@@ -262,6 +262,13 @@ export function cancelHttpRequest(id: string) {
   return invoke<void>('cancel_http_request', { id });
 }
 
+export function getCertificatePolicy() {
+  return invoke<import('./http/types').CertificatePolicy>('certificate_policy_get');
+}
+export function setCertificatePolicy(policy: import('./http/types').CertificatePolicy) {
+  return invoke<void>('certificate_policy_set', { policy });
+}
+
 export function authenticationAction(
   id: string,
   input: import('./http/types').ExecutionInput,

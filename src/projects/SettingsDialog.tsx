@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { Modal } from './Dialogs';
 import { Icon } from '../components/Icon';
+import { CertificateSetting } from '../http/CertificateSetting';
 
 function SettingsRow({
   label,
@@ -113,6 +114,7 @@ export function SettingsDialog({
             disabled={!desktop || localProjectDisabled}
             onClick={onOpenLocalProject}
           />
+          {desktop && <CertificateSetting />}
           {!desktop && (
             <p className="settings-empty">Open the desktop app to work with local projects.</p>
           )}

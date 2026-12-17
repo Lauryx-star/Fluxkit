@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     http::{
-        tests::{client, input, response, server},
+        tests::{client, clients, input, response, server},
         transfer,
     },
     projects::{model::*, token_config::*},
@@ -32,7 +32,7 @@ async fn os_token_roundtrip() {
         Manager::default()
             .ensure(
                 &plan,
-                &client(),
+                &clients(),
                 source.clone(),
                 false,
                 &CancellationToken::new(),
@@ -144,7 +144,7 @@ async fn ensure(
     manager
         .ensure(
             plan,
-            &client(),
+            &clients(),
             values,
             force,
             &CancellationToken::new(),
@@ -392,12 +392,12 @@ async fn cancelling_a_waiter_does_not_cancel_the_acquisition_leader() {
     let (plan, values) = fixture(&url, ClientAuthentication::Basic);
     let manager = Manager::default();
     let waiter = CancellationToken::new();
-    let client = client();
+    let clients = clients();
     let leader = CancellationToken::new();
     let (first, second, _) = tokio::join!(
         manager.ensure(
             &plan,
-            &client,
+            &clients,
             values.clone(),
             false,
             &leader,
@@ -405,7 +405,7 @@ async fn cancelling_a_waiter_does_not_cancel_the_acquisition_leader() {
         ),
         manager.ensure(
             &plan,
-            &client,
+            &clients,
             values.clone(),
             false,
             &waiter,
@@ -690,7 +690,7 @@ async fn cancellation_timeout_manual_priority_and_api_rejection_do_not_replay() 
         manager
             .ensure(
                 &plan,
-                &client(),
+                &clients(),
                 values.clone(),
                 false,
                 &cancel,
@@ -706,7 +706,7 @@ async fn cancellation_timeout_manual_priority_and_api_rejection_do_not_replay() 
         manager
             .ensure(
                 &plan,
-                &client(),
+                &clients(),
                 values.clone(),
                 false,
                 &CancellationToken::new(),
@@ -855,7 +855,7 @@ async fn authentication_test_acquires_fresh_token_without_reading_or_mutating_st
     let before = values.data.lock().unwrap().clone();
     let status = test(
         plan.clone(),
-        client(),
+        clients(),
         values.clone(),
         CancellationToken::new(),
         Duration::from_secs(2),
@@ -904,7 +904,7 @@ async fn authentication_tests_report_rejection_timeout_and_cancel_without_changi
         if cancelled {
             cancel.cancel();
         }
-        let error = test(plan, client(), values.clone(), cancel, timeout)
+        let error = test(plan, clients(), values.clone(), cancel, timeout)
             .await
             .err()
             .unwrap();

@@ -1291,10 +1291,22 @@ svg {
   color: var(--muted);
   cursor: not-allowed;
 }
-.settings-row-hint {
+.settings-row-hint,
+.settings-row-warning {
   font-size: 12px;
   color: var(--muted);
   font-weight: 400;
+}
+.settings-row-warning {
+  color: #e0b15c;
+}
+.settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 12px;
+  color: #d8e2cf;
+  font-size: 13px;
 }
 .modal:has(.server-users) {
   width: 620px;
