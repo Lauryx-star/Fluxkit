@@ -60,6 +60,7 @@ cancellable, and blocking network, storage, or parsing work must not freeze the 
 
 Initial network policy is defined in [HTTP.md](HTTP.md): a 60-second default timeout,
 no automatic redirects or cookie session, direct connections, and native verified TLS.
+Users can explicitly ignore invalid certificates for localhost or for all hosts.
 Credentials are not forwarded to another origin because a redirect was returned.
 
 ### Response display

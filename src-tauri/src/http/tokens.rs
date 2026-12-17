@@ -1,4 +1,5 @@
 //! Bounded, non-recursive token acquisition. Secrets only enter the OS-store adapter.
+use super::certificates::Clients;
 use crate::projects::{
     environments::{self, Definitions, Values},
     model::{validate_auth, validate_id, Auth, KeyPlacement},
@@ -347,7 +348,7 @@ impl Manager {
     pub async fn ensure<V: Values + Send + Sync + 'static>(
         &self,
         plan: &Plan,
-        client: &Client,
+        clients: &Clients,
         values: Arc<V>,
         force: bool,
         cancel: &CancellationToken,
@@ -375,7 +376,7 @@ impl Manager {
                     }
                 }
             }
-            acquire(plan.clone(), client.clone(), values, old, cancel.clone()).await
+            acquire(plan.clone(), clients.clone(), values, old, cancel.clone()).await
         };
         let result = tokio::select! { biased;
             _ = cancel.cancelled() => Err(CANCELLED.into()),
@@ -654,7 +655,7 @@ fn lifetime(value: &str) -> Result<u64, String> {
 /// Verify a fresh login without reading, replacing or retaining a stored token.
 pub async fn test<V: Values + Send + Sync + 'static>(
     plan: Plan,
-    client: Client,
+    clients: Clients,
     values: Arc<V>,
     cancel: CancellationToken,
     timeout: Duration,
@@ -674,13 +675,13 @@ pub async fn test<V: Values + Send + Sync + 'static>(
     tokio::select! { biased;
         _ = cancel.cancelled() => Err("Authentication test cancelled.".into()),
         _ = tokio::time::sleep(timeout) => Err("Authentication test timed out.".into()),
-        record = acquire(plan, client, Arc::new(ReadOnly(values)), None, cancel.clone()) => record?.status_now(),
+        record = acquire(plan, clients, Arc::new(ReadOnly(values)), None, cancel.clone()) => record?.status_now(),
     }
 }
 
 async fn acquire<V: Values + Send + Sync + 'static>(
     plan: Plan,
-    client: Client,
+    clients: Clients,
     values: Arc<V>,
     old: Option<Record>,
     cancel: CancellationToken,
@@ -688,7 +689,7 @@ async fn acquire<V: Values + Send + Sync + 'static>(
     let snapshot = plan.clone();
     let source = values.clone();
     let previous = old.clone();
-    let transport = client.clone();
+    let transport = clients.verified.clone();
     let token = cancel.clone();
     let request = worker(move || {
         build(
@@ -701,7 +702,7 @@ async fn acquire<V: Values + Send + Sync + 'static>(
     })
     .await?;
     let acquired_at = now()?;
-    let mut response = client.execute(request).await.map_err(|_| {
+    let mut response = clients.for_url(request.url()).execute(request).await.map_err(|_| {
         "Token endpoint could not be reached or TLS verification failed. Existing token was kept."
     })?;
     let status = response.status().as_u16();

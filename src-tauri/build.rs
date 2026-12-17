@@ -58,6 +58,8 @@ fn main() {
             "cancel_http_request",
             "authentication_action",
             "history_action",
+            "certificate_policy_get",
+            "certificate_policy_set",
         ]),
     ))
     .expect("failed to generate Tauri build metadata");

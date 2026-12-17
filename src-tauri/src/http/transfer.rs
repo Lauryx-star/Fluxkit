@@ -130,7 +130,7 @@ fn network_error(error: reqwest::Error) -> (Outcome, &'static str) {
             "The request timed out. No retry was sent.",
         )
     } else {
-        (Outcome::NetworkError, "The HTTP exchange failed. Check connectivity, TLS certificates, and the target API. No retry was sent.")
+        (Outcome::NetworkError, "The HTTP exchange failed. Check connectivity, TLS certificates, and the target API. For a self-signed development certificate, see Certificate checks in Settings. No retry was sent.")
     }
 }
 struct LimitedWriter(Vec<u8>);

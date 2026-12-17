@@ -132,7 +132,8 @@ use the OS credential manager. Variable removal still deletes only its own varia
 
 ## Network, bounds, and commands
 
-Token endpoints require HTTPS with verified native TLS. Numeric loopback HTTP (`127.0.0.0/8`
+Token endpoints require HTTPS with native TLS, verified unless the user relaxes
+[certificate checks](HTTP.md#certificate-checks). Numeric loopback HTTP (`127.0.0.0/8`
 and `::1`) permits controlled local development. Other HTTP endpoints and embedded URL
 credentials are rejected. There are no redirects, retries, proxies, automatic cookies, or
 recursive auth. Failed API calls retain their original responses and are never replayed.

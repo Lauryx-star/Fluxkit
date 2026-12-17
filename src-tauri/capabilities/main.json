@@ -34,6 +34,8 @@
     "allow-cancel-http-request",
     "allow-authentication-action",
     "allow-history-action",
+    "allow-certificate-policy-get",
+    "allow-certificate-policy-set",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "core:window:allow-destroy",

@@ -1,6 +1,6 @@
 [package]
 name = "fluxkit"
-version = "0.1.12"
+version = "0.2.0"
 description = "A local desktop API client"
 edition = "2021"
 rust-version = "1.92"
@@ -31,3 +31,7 @@ tokio-util = { version = "0.7", features = ["io", "rt"] }
 aes-gcm = { version = "=0.10.3", features = ["zeroize"] }
 argon2 = { version = "=0.5.3", features = ["zeroize"] }
 zeroize = { version = "1.8", features = ["derive"] }
+
+[dev-dependencies]
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }

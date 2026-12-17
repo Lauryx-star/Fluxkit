@@ -131,6 +131,8 @@ pub fn run() {
             test_authentication,
             cancel_http_request,
             authentication_action,
+            http::certificates::certificate_policy_get,
+            http::certificates::certificate_policy_set,
             history::commands::history_action
         ])
         .build(tauri::generate_context!());

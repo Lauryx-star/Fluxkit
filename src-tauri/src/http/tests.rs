@@ -1,4 +1,5 @@
 use super::{
+    certificates::{CertificatePolicy, Clients},
     model::*,
     prepare,
     transfer::{self, Download, PREVIEW_LIMIT},
@@ -37,6 +38,9 @@ pub(super) fn client() -> Client {
         .retry(reqwest::retry::never())
         .build()
         .unwrap()
+}
+pub(super) fn clients() -> Clients {
+    Clients::new(CertificatePolicy::Verify).unwrap()
 }
 pub(super) fn input(url: &str) -> ExecutionInput {
     ExecutionInput {

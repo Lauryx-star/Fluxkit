@@ -3,6 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { SettingsDialog } from './SettingsDialog';
 
+vi.mock('../native', () => ({
+  getCertificatePolicy: vi.fn(async () => 'verify'),
+  setCertificatePolicy: vi.fn(),
+}));
+
 function show(onServerUsers?: () => void) {
   const noop = vi.fn();
   return render(

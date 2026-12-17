@@ -55,6 +55,8 @@ vi.mock('../native', () => ({
   testAuthentication: vi.fn(),
   previewHttpHeaders: vi.fn(),
   cancelHttpRequest: vi.fn(),
+  getCertificatePolicy: vi.fn(async () => 'verify'),
+  setCertificatePolicy: vi.fn(),
   chooseOpenApiImport: vi.fn(),
   renameImportVariable: vi.fn(),
   choosePostmanImport: vi.fn(),

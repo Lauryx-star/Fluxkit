@@ -37,9 +37,10 @@ new work is registered. Request slots are released on success, failure, or cance
 - No automatic Cookie header, cookie jar, or persisted cookie session. Set-Cookie is visible
   in response headers; a manually configured Cookie header is sent as requested.
 - Connections are direct. Environment/system proxies are disabled. Proxy configuration,
-  client certificates, custom CA selection, and TLS-relaxation controls are deferred.
+  client certificates, and custom CA selection are deferred.
 - TLS verification and hostname checks use the native platform TLS implementation and
-  system trust. There is no bypass switch. HTTP is also supported for selected APIs.
+  system trust by default. **Settings → Certificate checks** can relax this; see
+  [Certificate checks](#certificate-checks). HTTP is also supported for selected APIs.
 - No automatic Referer, compression negotiation/decompression, or speculative retries.
   Servers' compressed bodies are treated as binary. Manually supplied Accept-Encoding is
   allowed, but does not add a decompressor. Protocol negotiation is delegated to the client.
@@ -75,6 +76,29 @@ Request definitions are bounded to 8 MiB serialized JSON and resolved strings to
 combined, excluding streamed attachment bytes and form-encoding expansion. The resulting
 URL/query is at most 64 KiB, and configured request headers at most 64 KiB/1,000 entries.
 These are resource limits, not a general promise that every server accepts that size.
+
+## Certificate checks
+
+Local development servers often use self-signed certificates. **Settings → Certificate checks**
+is a personal, machine-wide setting with three values:
+
+| Value | Effect |
+| --- | --- |
+| `verify` (default) | Every certificate and hostname is verified. |
+| `ignoreLocalhost` | Skips both checks for `localhost`, `*.localhost`, `127.0.0.0/8` and `::1`. |
+| `ignoreAll` | Skips both checks for every host. The dialog shows a warning. |
+
+The localhost rule looks only at the host written in the resolved URL. Another name that resolves
+to a loopback address is still verified. The setting covers API requests, authentication tests,
+and OAuth2/Custom Login token endpoints, each judged by its own URL. It never applies to
+[Fluxkit server](SELF_HOSTED_BACKEND.md) or OIDC sign-in connections. Changes apply from the next
+send. Verified and unverified requests use separate clients, so they share no pooled connections.
+
+The value is stored in `http-settings.json` in the OS app-data folder, never in project files:
+`{"schemaVersion": 1, "certificatePolicy": "verify"}`. If the file is unreadable or invalid,
+certificates are verified and the settings dialog reports the problem until a value is chosen.
+`certificate_policy_get()` and `certificate_policy_set(policy)` are limited to the bundled main
+window.
 
 ## Timing and response views
 
