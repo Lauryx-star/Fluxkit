@@ -1,5 +1,5 @@
 use super::*;
-use std::{io::Write, net::TcpListener};
+use std::{io::Write, net::TcpListener, sync::Arc};
 use tempfile::tempdir;
 
 fn ignores(policy: CertificatePolicy, url: &str) -> bool {
@@ -76,22 +76,26 @@ fn unreadable_policy_is_reported_and_falls_back_to_verification() {
 }
 
 /// Serves one HTTPS response per connection. The certificate is untrusted and, because it names
-/// another host, also fails hostname verification.
+/// another host, also fails hostname verification. Rustls accepts the generated key on every
+/// platform, unlike native TLS servers.
 fn untrusted_server() -> u16 {
     let key = rcgen::generate_simple_self_signed(vec!["other.example.test".into()]).unwrap();
-    let identity = native_tls::Identity::from_pkcs8(
-        key.cert.pem().as_bytes(),
-        key.signing_key.serialize_pem().as_bytes(),
-    )
+    let private = rustls::pki_types::PrivatePkcs8KeyDer::from(key.signing_key.serialize_der());
+    let config = rustls::ServerConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_no_client_auth()
+    .with_single_cert(vec![key.cert.der().clone()], private.into())
     .unwrap();
-    let acceptor = native_tls::TlsAcceptor::new(identity).unwrap();
+    let config = Arc::new(config);
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     std::thread::spawn(move || {
         for socket in listener.incoming().flatten() {
-            let Ok(mut stream) = acceptor.accept(socket) else {
-                continue;
-            };
+            let connection = rustls::ServerConnection::new(config.clone()).unwrap();
+            let mut stream = rustls::StreamOwned::new(connection, socket);
             let mut request = Vec::new();
             let mut buffer = [0; 1024];
             while !request.windows(4).any(|end| end == b"\r\n\r\n") {
@@ -100,8 +104,10 @@ fn untrusted_server() -> u16 {
                     _ => break,
                 }
             }
+            // A client that rejected the certificate is already gone; serve the next one.
             let _ = stream.write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n");
-            let _ = stream.shutdown();
+            stream.conn.send_close_notify();
+            let _ = stream.flush();
         }
     });
     port

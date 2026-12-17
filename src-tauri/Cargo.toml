@@ -33,5 +33,5 @@ argon2 = { version = "=0.5.3", features = ["zeroize"] }
 zeroize = { version = "1.8", features = ["derive"] }
 
 [dev-dependencies]
-native-tls = "0.2"
-rcgen = { version = "0.14", default-features = false, features = ["pem", "ring"] }
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
